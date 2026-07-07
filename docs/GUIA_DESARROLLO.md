@@ -1,14 +1,14 @@
 # Bitácora de Desarrollo — RPS Web (Piedra, Papel o Tijera)
 
-Esta es la bitácora de cómo construimos RPS Web, contada en el orden en que tomamos cada decisión: primero preparamos el terreno, luego levantamos el dominio del juego, después el servidor, las vistas, el cliente, y así hasta cerrar con el despliegue, la seguridad y las lecciones que nos dejó el camino — incluida la migración a la última versión de Go que hicimos más adelante, ya con el proyecto en marcha.
+Esta es la bitácora de cómo construimos RPS Web, contada en el orden en que tomamos cada decisión: primero preparamos el terreno, luego levantamos el dominio del juego, después el servidor, las vistas, el cliente, y así hasta cerrar con el despliegue, la seguridad y las lecciones que nos deja el camino — incluida la migración a la última versión de Go que hacemos más adelante, ya con el proyecto en marcha.
 
-No es solo un registro de "qué hicimos": cada vez que se nos cruzó un concepto nuevo de Go lo dejamos anotado así:
+No es solo un registro de "qué hacemos": cada vez que se nos cruza un concepto nuevo de Go lo dejamos anotado así:
 
 > 📘 **Concepto de Go:** explicación del concepto, aislada del código concreto, para que la puedas reutilizar en cualquier otro programa.
 
-Y cuando nos topamos con un error real (o con una decisión de diseño discutible), también quedó anotado, porque fue parte de cómo aprendimos a construir esto:
+Y cuando nos topamos con un error real (o con una decisión de diseño discutible), también queda anotado, porque es parte de cómo aprendemos a construir esto:
 
-> ⚠️ **Nota de la bitácora:** un error que cometimos, una trampa en la que caímos, o una decisión que vale la pena repensar.
+> ⚠️ **Nota de la bitácora:** un error que cometemos, una trampa en la que caemos, o una decisión que vale la pena repensar.
 
 ## Índice
 
@@ -42,13 +42,13 @@ Y cuando nos topamos con un error real (o con una decisión de diseño discutibl
 
 ## Entrada 1. Por qué arrancamos este proyecto
 
-Nos propusimos construir un juego de Piedra, Papel o Tijera que sirviera páginas HTML renderizadas en el servidor y expusiera un único endpoint JSON (`/play`) para que el JavaScript del cliente pudiera jugar cada ronda sin recargar la página. Decidimos desde el primer día que no íbamos a usar base de datos ni sesiones: el estado viviría en memoria, en variables de paquete, mientras el proceso estuviera corriendo — una simplificación deliberada para no distraernos del objetivo principal, que era practicar Go.
+Nos proponemos construir un juego de Piedra, Papel o Tijera que sirva páginas HTML renderizadas en el servidor y exponga un único endpoint JSON (`/play`) para que el JavaScript del cliente pueda jugar cada ronda sin recargar la página. Decidimos desde el primer día que no vamos a usar base de datos ni sesiones: el estado vive en memoria, en variables de paquete, mientras el proceso está corriendo — una simplificación deliberada para no distraernos del objetivo principal, que es practicar Go.
 
-El resultado terminó siendo un programa pequeño (menos de 200 líneas de Go en total), pero en el camino nos topamos con casi todos los conceptos que hacen falta para escribir un backend HTTP en Go: paquetes, structs, slices, control de flujo, manejo de errores, el paquete `net/http`, plantillas HTML, JSON, y — muy importante — un par de errores reales de concurrencia y de manejo de respuestas HTTP que primero cometimos, después detectamos, y finalmente corregimos. Esta bitácora los deja anotados a propósito, porque fueron la parte más instructiva de todo el proceso.
+El resultado termina siendo un programa pequeño (menos de 200 líneas de Go en total), pero en el camino nos topamos con casi todos los conceptos que hacen falta para escribir un backend HTTP en Go: paquetes, structs, slices, control de flujo, manejo de errores, el paquete `net/http`, plantillas HTML, JSON, y — muy importante — un par de errores reales de concurrencia y de manejo de respuestas HTTP que primero cometemos, después detectamos, y finalmente corregimos. Esta bitácora los deja anotados a propósito, porque son la parte más instructiva de todo el proceso.
 
 ## Entrada 2. El stack que elegimos
 
-Antes de escribir una sola línea, nos sentamos a decidir con qué íbamos a construir esto:
+Antes de escribir una sola línea, nos sentamos a decidir con qué vamos a construir esto:
 
 | Capa | Tecnología | Notas |
 |---|---|---|
@@ -61,11 +61,11 @@ Antes de escribir una sola línea, nos sentamos a decidir con qué íbamos a con
 | Live reload en desarrollo | [air](https://github.com/cosmtrek/air) | configurado en `.air.toml` |
 | Testing | `testing` (stdlib) | ver limitaciones en [Entrada 10](#entrada-10-testing-dónde-quedamos-parados) |
 
-Elegimos `gorilla/mux` como única dependencia externa; todo lo demás (`net/http`, `html/template`, `encoding/json`, `testing`, `math/rand`, `strconv`, `log`) salió de la biblioteca estándar de Go. Vale la pena dejarlo anotado como principiante: Go trae "pilas incluidas" para HTTP, así que muchos proyectos pequeños ni siquiera necesitan un framework web.
+Elegimos `gorilla/mux` como única dependencia externa; todo lo demás (`net/http`, `html/template`, `encoding/json`, `testing`, `math/rand`, `strconv`, `log`) sale de la biblioteca estándar de Go. Vale la pena dejarlo anotado como principiante: Go trae "pilas incluidas" para HTTP, así que muchos proyectos pequeños ni siquiera necesitan un framework web.
 
 ## Entrada 3. Cómo diseñamos la arquitectura
 
-Antes de escribir código, dibujamos cómo queríamos que se relacionaran las piezas.
+Antes de escribir código, dibujamos cómo queremos que se relacionen las piezas.
 
 ### 3.1 El diagrama con el que terminamos
 
@@ -109,11 +109,11 @@ flowchart TB
 | **Dominio / lógica de negocio** | `rps/rps.go` | Reglas del juego, jugada de la computadora, cálculo de resultado y marcador. |
 | **Assets estáticos** | `static/` | CSS, JS del cliente e imágenes; servidos tal cual. |
 
-Desde el principio decidimos que el dominio (`rps`) no iba a saber nada de HTTP — esa separación fue una de las pocas cosas que planificamos con cuidado antes de escribir código, y en retrospectiva fue la mejor decisión de todo el proyecto.
+Desde el principio decidimos que el dominio (`rps`) no va a saber nada de HTTP — esa separación es una de las pocas cosas que planificamos con cuidado antes de escribir código, y en retrospectiva es la mejor decisión de todo el proyecto.
 
 ### 3.3 El flujo de una petición, de punta a punta
 
-Así quedó, en la práctica, el recorrido de un usuario típico:
+Así queda, en la práctica, el recorrido de un usuario típico:
 
 ```mermaid
 sequenceDiagram
@@ -172,7 +172,7 @@ stateDiagram-v2
 
 ## Entrada 4. Así fue creciendo la carpeta del proyecto
 
-A medida que fuimos construyendo cada pieza, la carpeta terminó organizada así:
+A medida que vamos construyendo cada pieza, la carpeta queda organizada así:
 
 ```text
 rpsweb-go/
@@ -208,11 +208,11 @@ rpsweb-go/
 
 ## Entrada 5. La construcción, paso a paso
 
-Acá va el orden real en que fuimos construyendo cada pieza — no necesariamente el orden en que Go las ejecuta, sino el orden en que conviene levantarlas: primero el dominio (Go puro, sin nada de web), después el servidor HTTP, luego las vistas, después el cliente, y al final `main.go`, que es literalmente el pegamento entre todo lo anterior.
+Acá va el orden real en que vamos construyendo cada pieza — no necesariamente el orden en que Go las ejecuta, sino el orden en que conviene levantarlas: primero el dominio (Go puro, sin nada de web), después el servidor HTTP, luego las vistas, después el cliente, y al final `main.go`, que es literalmente el pegamento entre todo lo anterior.
 
 ### 5.1 Primero, arrancamos el módulo
 
-Lo primero que hicimos fue declarar el módulo:
+Lo primero que hacemos es crear, en la raíz del proyecto — la misma raíz que ves en el árbol de la [Entrada 4](#entrada-4-así-fue-creciendo-la-carpeta-del-proyecto) —, el archivo `go.mod`, y ahí declaramos el módulo:
 
 ```go
 module rpsweb
@@ -226,11 +226,11 @@ require github.com/gorilla/mux v1.8.0
 
 > 📘 **Concepto de Go: el directivo `go` como algo más que un número mínimo.** Desde Go 1.21, la directiva `go` de `go.mod` dejó de ser solo documentación: si declarás una versión más nueva que el toolchain instalado, el propio comando `go` puede descargar automáticamente el toolchain correcto (controlado por la variable `GOTOOLCHAIN` y, opcionalmente, una directiva `toolchain` explícita en `go.mod`). Por eso desde esa versión conviene escribir el número completo (`go 1.26.4`, no solo `go 1.26`) — fija con precisión qué build del compilador esperás.
 
-Con esto ya teníamos el terreno preparado: un módulo con nombre, una versión de lenguaje declarada, y una sola dependencia de terceros por instalar.
+Con esto ya tenemos el terreno preparado: un módulo con nombre, una versión de lenguaje declarada, y una sola dependencia de terceros por instalar.
 
 ### 5.2 Luego, escribimos el dominio del juego
 
-Con el módulo listo, lo siguiente fue el corazón del juego: dado el número que elige el jugador, calcular quién ganó. Decidimos que este archivo no iba a importar nada de `net/http` — el dominio no debía saber que existía la web, así podíamos probarlo y reutilizarlo sin levantar un servidor.
+Con el módulo listo, creamos la carpeta `rps/` — la que ves en el árbol de la [Entrada 4](#entrada-4-así-fue-creciendo-la-carpeta-del-proyecto) — y dentro el archivo `rps/rps.go`, con `package rps`: el corazón del juego. Ahí calculamos, dado el número que elige el jugador, quién gana. Decidimos que este archivo no va a importar nada de `net/http` — el dominio no debe saber que existe la web, así podemos probarlo y reutilizarlo sin levantar un servidor.
 
 ```go
 package rps
@@ -247,11 +247,11 @@ const (
 )
 ```
 
-> 📘 **Concepto de Go: paquetes y visibilidad.** `package rps` declara que todo este archivo pertenece al paquete `rps`. Otros archivos en la carpeta `rps/` (como `rps_test.go`) comparten ese mismo paquete y ven directamente sus identificadores internos. Pero desde **fuera** del paquete (por ejemplo desde `handlers`), solo se puede acceder a lo que empieza con **mayúscula**: `ROCK`, `PlayRound`, `ComputerScore`... Go no tiene las palabras `public`/`private`: la visibilidad se decide con la primera letra del identificador. `winMessages` (minúscula) quedó privado del paquete; `PlayRound` (mayúscula) es la API pública que expusimos.
+> 📘 **Concepto de Go: paquetes y visibilidad.** `package rps` declara que todo este archivo pertenece al paquete `rps`. Otros archivos en la carpeta `rps/` (como `rps_test.go`) comparten ese mismo paquete y ven directamente sus identificadores internos. Pero desde **fuera** del paquete (por ejemplo desde `handlers`), solo se puede acceder a lo que empieza con **mayúscula**: `ROCK`, `PlayRound`, `ComputerScore`... Go no tiene las palabras `public`/`private`: la visibilidad se decide con la primera letra del identificador. `winMessages` (minúscula) queda privado del paquete; `PlayRound` (mayúscula) es la API pública que exponemos.
 
 > 📘 **Concepto de Go: bloques `const`.** El bloque `const (...)` agrupa constantes relacionadas. Acá no usamos `iota` (que suele verse para generar `0, 1, 2...` automáticamente); escribimos los valores a mano porque el comentario junto a cada uno documenta la regla matemática (`(rival + 1) % 3`) que se explica más abajo.
 
-Después definimos la estructura que iba a viajar como resultado de cada ronda:
+Después definimos la estructura que va a viajar como resultado de cada ronda:
 
 ```go
 // Estructura para dar resultado de cada ronda
@@ -269,9 +269,9 @@ type Round struct {
 
 > 📘 **Concepto de Go: struct tags.** El texto entre comillas después de cada campo (`` `json:"message"` ``) es una **struct tag** — metadatos asociados al campo que las bibliotecas pueden leer vía *reflection* (introspección en tiempo de ejecución). El paquete `encoding/json` los usa para decidir el nombre de la clave JSON: sin el tag, `ComputerChoice` se serializaría como `"ComputerChoice"`; con el tag, se serializa como `"computer_choice"`. Esto es lo que le permite a `static/js/main.js` leer `data.computer_choice` en vez de `data.ComputerChoice` — los nombres del JSON los define el tag, no el nombre del campo Go.
 
-> ⚠️ **Nota de la bitácora:** decidimos que `ComputerScore` y `PlayerScore` viajaran como `string` en el JSON, no como `int` — más abajo se ve que los convertimos con `strconv.Itoa` justo antes de construir el `Round`. Funciona, pero en retrospectiva fue una elección un poco inusual: lo natural en Go habría sido dejarlos como `int` y dejar que `encoding/json` los serializara como números; el HTML/JS de este proyecto simplemente los inserta como texto (`innerHTML`), así que nunca se nota la diferencia. Si algún día necesitáramos hacer aritmética con esos valores en el cliente, habría que convertirlos de string a número en JavaScript — un motivo típico para preferir tipos numéricos nativos en el JSON.
+> ⚠️ **Nota de la bitácora:** decidimos que `ComputerScore` y `PlayerScore` viajen como `string` en el JSON, no como `int` — más abajo se ve que los convertimos con `strconv.Itoa` justo antes de construir el `Round`. Funciona, pero en retrospectiva es una elección un poco inusual: lo natural en Go sería dejarlos como `int` y dejar que `encoding/json` los serialice como números; el HTML/JS de este proyecto simplemente los inserta como texto (`innerHTML`), así que nunca se nota la diferencia. Si algún día necesitáramos hacer aritmética con esos valores en el cliente, habría que convertirlos de string a número en JavaScript — un motivo típico para preferir tipos numéricos nativos en el JSON.
 
-Después cargamos las frases que iban a acompañar cada resultado:
+Después cargamos las frases que van a acompañar cada resultado:
 
 ```go
 // Mensajes para cuando gana
@@ -286,14 +286,14 @@ var winMessages = []string{
 
 > 📘 **Concepto de Go: slices.** `[]string{...}` es un *slice* (segmento) de strings — la estructura de "lista" que se usa el 90% del tiempo en Go, en vez de arrays de tamaño fijo. Un slice es una vista sobre un array subyacente, con longitud y capacidad; acá simplemente lo usamos como una lista fija de frases para variar el mensaje mostrado.
 
-Y necesitábamos algún lugar donde guardar el marcador, así que agregamos:
+Y necesitamos algún lugar donde guardar el marcador, así que agregamos:
 
 ```go
 // Variables para el puntaje
 var ComputerScore, PlayerScore int
 ```
 
-> 📘 **Concepto de Go: variables de paquete.** Declaradas fuera de cualquier función, `ComputerScore` y `PlayerScore` viven **mientras el proceso esté corriendo**, compartidas por todo el paquete (y, al ser exportadas, por todo el programa). Esto nos resultó cómodo para un ejercicio, pero terminó siendo la raíz del problema de concurrencia más serio de esta app — lo diseccionamos en [5.4](#54-a-continuación-levantamos-el-servidor-http) y en [Entrada 9](#entrada-9-seguridad-lo-que-cuidamos-y-lo-que-falta), porque es un error clásico que **todo** desarrollador Go termina cometiendo alguna vez con el servidor HTTP.
+> 📘 **Concepto de Go: variables de paquete.** Declaradas fuera de cualquier función, `ComputerScore` y `PlayerScore` viven **mientras el proceso esté corriendo**, compartidas por todo el paquete (y, al ser exportadas, por todo el programa). Esto nos resulta cómodo para un ejercicio, pero termina siendo la raíz del problema de concurrencia más serio de esta app — lo diseccionamos en [5.4](#54-a-continuación-levantamos-el-servidor-http) y en [Entrada 9](#entrada-9-seguridad-lo-que-cuidamos-y-lo-que-falta), porque es un error clásico que **todo** desarrollador Go termina cometiendo alguna vez con el servidor HTTP.
 
 Finalmente, escribimos la función que ata todo lo anterior:
 
@@ -327,7 +327,7 @@ func PlayRound(playerValue int) Round {
 
 > ⚠️ **Nota de la bitácora:** al revisar este switch más tarde, notamos que `computerChoiceInt` termina siendo **siempre igual a `computerValue`** (`ROCK` es literalmente `0`, igual que `computerValue` cuando cae en ese case). El `switch` completo solo aporta el texto (`computerChoice`); una versión más corta podría haber sido simplemente `computerChoiceInt := computerValue` sin switch. No es un bug, pero es un buen ejemplo de código un poco más verboso de lo necesario — típico de cuando se escribe primero pensando "un caso a la vez" y no se revisa si se puede simplificar después. Lo dejamos anotado, pero no lo tocamos.
 
-El resto de la función fue directo:
+El resto de la función es directo:
 
 ```go
 	//generar un número aleatorio de 0-2, que usamos para elegir un mensaje aleatorio
@@ -372,11 +372,116 @@ El resto de la función fue directo:
 
 > 📘 **Concepto de Go: retorno por valor.** `Round` se devuelve **por valor** (no un puntero `*Round`). En Go esto es barato y normal para structs pequeños/medianos: se copia el struct completo al devolverlo, sin indirección ni necesidad de que el garbage collector rastree un puntero. Como regla general: conviene devolver punteros solo cuando el llamador necesita mutar el original, o cuando el struct es grande y copiarlo sale caro.
 
-Con esto, el dominio del juego quedó terminado y probado a mano (jugando manualmente) antes de tocar una sola línea de HTTP.
+Con esto, el dominio del juego queda terminado y probado a mano (jugando manualmente) antes de tocar una sola línea de HTTP.
+
+**Así queda `rps/rps.go` completo:**
+
+```go
+package rps
+
+import (
+	"math/rand"
+	"strconv"
+)
+
+const (
+	ROCK     = 0 // Piedra. Vence a las tijeras. (tijeras + 1) % 3 = 0
+	PAPER    = 1 // Papel. Vence a la piedra. (piedra + 1) % 3 = 1
+	SCISSORS = 2 // Tijeras. Vencen al papel. (papel + 1) % 3 = 2
+)
+
+// Estructura para dar resultado de cada ronda
+type Round struct {
+	Message           string `json:"message"`
+	ComputerChoice    string `json:"computer_choice"`
+	RoundResult       string `json:"round_result"`
+	ComputerChoiceInt int    `json:"computer_choice_int"`
+	ComputerScore     string `json:"computer_score"`
+	PlayerScore       string `json:"player_score"`
+}
+
+// Mensajes para cuando gana
+var winMessages = []string{
+	"¡Bien echo!",
+	"¡Buen trabajo!",
+	"Deberías comprar un boleto de lotería",
+}
+
+// Mensajes para cuando pierde
+var loseMessages = []string{
+	"¡Qué lástima!",
+	"¡Inténtalo de nuevo!",
+	"Hoy simplemente no es tu día.",
+}
+
+// Mensaje de empate
+var drawMessages = []string{
+	"Las grandes mentes piensan igual.",
+	"Oh oh. Inténtalo de nuevo.",
+	"Nadie gana, pero puedes intentarlo de nuevo.",
+}
+
+// Variables para el puntaje
+var ComputerScore, PlayerScore int
+
+func PlayRound(playerValue int) Round {
+	computerValue := rand.Intn(3)
+
+	var computerChoice, roundResult string
+	var computerChoiceInt int
+
+	// Mensaje dependiendo de lo que elegio la computadora
+	switch computerValue {
+	case ROCK:
+		computerChoiceInt = ROCK
+		computerChoice = "La computadora eligió PIEDRA"
+	case PAPER:
+		computerChoiceInt = PAPER
+		computerChoice = "La computadora eligió PAPEL"
+	case SCISSORS:
+		computerChoiceInt = SCISSORS
+		computerChoice = "La computadora eligió TIJERAS"
+	}
+
+	//generar un número aleatorio de 0-2, que usamos para elegir un mensaje aleatorio
+	messageInt := rand.Intn(3)
+
+	//declarar una var para contener el mensaje
+	var message string
+
+	if playerValue == computerValue {
+		roundResult = "Es un empate"
+		// seleccionar mensaje de drawMessages
+		message = drawMessages[messageInt]
+	} else if playerValue == (computerValue+1)%3 {
+		PlayerScore++
+		roundResult = "¡El jugador gana!"
+		//seleccionar mensaje de winMessages
+		message = winMessages[messageInt]
+	} else {
+		ComputerScore++
+		roundResult = "¡La computadora gana!"
+		// seleccionar mensaje de loseMessages
+		message = loseMessages[messageInt]
+	}
+
+	// Retornar resultao
+	return Round{
+		Message:           message,
+		ComputerChoice:    computerChoice,
+		RoundResult:       roundResult,
+		ComputerChoiceInt: computerChoiceInt,
+		ComputerScore:     strconv.Itoa(ComputerScore),
+		PlayerScore:       strconv.Itoa(PlayerScore),
+	}
+
+}
+```
+
 
 ### 5.3 Después, le pusimos una prueba (a medias)
 
-Con el dominio listo, escribimos una prueba para no tener que probar todo a mano cada vez:
+Con el dominio listo, agregamos `rps/rps_test.go` junto a `rps.go` — mismo directorio, mismo `package rps` — para no tener que probar todo a mano cada vez:
 
 ```go
 package rps
@@ -402,9 +507,46 @@ func TestPlayRound(t *testing.T) {
 
 > 📘 **Concepto de Go: cómo correrlo.** `go test ./rps` compila y ejecuta todos los `TestXxx` del paquete `rps`; agregá `-v` para ver la salida detallada (`fmt.Println`/`fmt.Printf` de cada test) y `-run TestPlayRound` para ejecutar solo ese test por nombre (acepta regex).
 
+**Así queda `rps/rps_test.go` completo:**
+
+```go
+package rps
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestPlayRound(t *testing.T) {
+	for i := 0; i < 3; i++ {
+		round := PlayRound(i)
+
+		switch i {
+		case 0:
+			fmt.Println("El el jugador elegio PIEDRA.")
+		case 1:
+			fmt.Println("El el jugador elegio PAPEL.")
+		case 2:
+			fmt.Println("El el jugador elegio TIJERA.")
+		}
+
+		fmt.Printf("Message: %s\n", round.Message)
+		fmt.Printf("ComputerChoice: %s\n", round.ComputerChoice)
+		fmt.Printf("RoundResult: %s\n", round.RoundResult)
+		fmt.Printf("ComputerChoiceInt: %d\n", round.ComputerChoiceInt)
+		fmt.Printf("ComputerScore: %s\n", round.ComputerScore)
+		fmt.Printf("PlayerScore: %s\n", round.PlayerScore)
+
+		fmt.Println("\n==========================================")
+	}
+
+}
+```
+
+
 ### 5.4 A continuación, levantamos el servidor HTTP
 
-Con el dominio ya probado (aunque fuera "probado" solo en el sentido flojo de la palabra), pasamos a la parte donde Go deja de ser "solo un lenguaje" y empieza a ser "un servidor web", gracias a la biblioteca estándar `net/http`.
+Con el dominio ya probado (aunque sea "probado" solo en el sentido flojo de la palabra), creamos la carpeta `handlers/` — otra de las que ves en el árbol de la [Entrada 4](#entrada-4-así-fue-creciendo-la-carpeta-del-proyecto) — con el archivo `handlers/handlers.go`, bajo `package handlers`. Ahí pasamos a la parte donde Go deja de ser "solo un lenguaje" y empieza a ser "un servidor web", gracias a la biblioteca estándar `net/http`.
 
 ```go
 package handlers
@@ -421,7 +563,7 @@ import (
 
 > 📘 **Concepto de Go: `html/template` vs `text/template`.** Go trae *dos* paquetes de plantillas casi idénticos en API. `text/template` no sabe nada de HTML — inserta el texto tal cual. `html/template` sí entiende el contexto (¿estoy dentro de una etiqueta? ¿dentro de un atributo? ¿dentro de `<script>`?) y **escapa automáticamente** cualquier valor insertado con `{{ .Campo }}` para que no pueda inyectar HTML/JS. Elegimos `html/template` — es la opción correcta para renderizar HTML con datos del usuario (como `player.Name`), y es la primera línea de defensa contra XSS. Si algún día ves `text/template` usado para generar HTML en un proyecto real, es una bandera roja.
 
-Después definimos cómo íbamos a representar al jugador:
+Después definimos cómo vamos a representar al jugador:
 
 ```go
 // Structura para jugador
@@ -433,9 +575,9 @@ type Player struct {
 var player Player
 ```
 
-> Igual que en `rps.go`, `player` quedó como variable de paquete: **un solo `Player` para todo el proceso**, no uno por usuario conectado. Anotamos esto para volver sobre el tema en un momento.
+> Igual que en `rps.go`, `player` queda como variable de paquete: **un solo `Player` para todo el proceso**, no uno por usuario conectado. Anotamos esto para volver sobre el tema en un momento.
 
-Los primeros handlers que escribimos fueron los más simples:
+Los primeros handlers que escribimos son los más simples:
 
 ```go
 // Controlador de inicio
@@ -449,7 +591,7 @@ func Home(w http.ResponseWriter, r *http.Request) {
 
 > 📘 **Concepto de Go: interfaces.** Una interfaz en Go es un contrato de métodos, no un tipo concreto. `http.ResponseWriter` es una interfaz con métodos como `Write([]byte) (int, error)`, `WriteHeader(statusCode int)` y `Header() http.Header`. Uno no construye un `ResponseWriter` — el servidor HTTP de Go pasa uno ya listo (una implementación concreta interna) cada vez que llega una petición, y solo hace falta llamar a sus métodos para ir escribiendo la respuesta byte a byte. Esta es la razón por la que `Home`, `NewGame`, `Game`, `Play` y `About` **todas tienen exactamente la misma firma**: es el tipo `http.HandlerFunc` que exige el paquete `net/http` para poder registrarlas como manejadoras de una ruta.
 
-Después escribimos el handler que resultó ser el más interesante de todos:
+Después escribimos el handler que resulta ser el más interesante de todos:
 
 ```go
 // Controlador de juego
@@ -478,7 +620,7 @@ func Game(w http.ResponseWriter, r *http.Request) {
 
 > 📘 **Concepto de Go: manejo de errores explícito.** `err := r.ParseForm()` seguido de `if err != nil { ... }` es *el* idioma de Go para manejar errores. Go no tiene excepciones (`try/catch`): las funciones que pueden fallar devuelven un valor extra de tipo `error` (una interfaz con un único método, `Error() string`), y quien la llama decide, explícitamente, qué hacer si no es `nil`. Es más verboso que un `try/catch`, pero hace que **todo punto de falla sea visible** en el código en vez de estar escondido en un `catch` genérico tres niveles más arriba.
 
-> ⚠️ **Nota de la bitácora — el bug que corregimos acá:** el `return` después de `http.Redirect` no estaba en la primera versión que escribimos, y fue la lección más importante de todo este archivo. Cuando llamás a `http.Redirect(w, r, "/new", http.StatusFound)`, por dentro eso ya llama a `w.WriteHeader(302)` y escribe el header `Location: /new`. Si la función **sigue ejecutándose** después de eso (como nos pasó a nosotros sin el `return`), se llega a `renderTemplate(w, "game.html", player)`, que intenta escribir *otra* respuesta completa sobre el mismo `ResponseWriter` — encima de una redirección que ya "cerró" conceptualmente la respuesta. Go no lo impide (se puede seguir llamando `w.Write` después de `WriteHeader`), así que el bug no explotó con un panic: simplemente producía una respuesta incoherente que detectamos probando el flujo de "jugar sin poner nombre" a mano. La regla que nos quedó grabada: **todo handler que llama a `http.Redirect`, `http.Error` o escribe una respuesta final, debe terminar ahí mismo con `return`.** El compilador de Go no obliga a esto (no hay control de flujo que lo garantice), así que es 100% disciplina del programador — un `go vet` no lo detecta, y por eso es tan fácil que se cuele.
+> ⚠️ **Nota de la bitácora — el bug que corregimos acá:** el `return` después de `http.Redirect` no está en la primera versión que escribimos, y es la lección más importante de todo este archivo. Cuando llamás a `http.Redirect(w, r, "/new", http.StatusFound)`, por dentro eso ya llama a `w.WriteHeader(302)` y escribe el header `Location: /new`. Si la función **sigue ejecutándose** después de eso (como nos pasa a nosotros sin el `return`), se llega a `renderTemplate(w, "game.html", player)`, que intenta escribir *otra* respuesta completa sobre el mismo `ResponseWriter` — encima de una redirección que ya "cierra" conceptualmente la respuesta. Go no lo impide (se puede seguir llamando `w.Write` después de `WriteHeader`), así que el bug no explota con un panic: simplemente produce una respuesta incoherente que detectamos probando el flujo de "jugar sin poner nombre" a mano. La regla que nos queda grabada: **todo handler que llama a `http.Redirect`, `http.Error` o escribe una respuesta final, debe terminar ahí mismo con `return`.** El compilador de Go no obliga a esto (no hay control de flujo que lo garantice), así que es 100% disciplina del programador — un `go vet` no lo detecta, y por eso es tan fácil que se cuele.
 
 Después escribimos el único endpoint que no devuelve HTML:
 
@@ -498,13 +640,13 @@ func Play(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-> 📘 **Concepto de Go: ignorar un valor de retorno con `_`.** `strconv.Atoi` devuelve `(int, error)`. Acá descartamos el error con `_` — es decir, decidimos "sabemos que esto puede fallar, y elegimos no comprobarlo". Si `r.URL.Query().Get("c")` viene vacío o no es un número (`""`, `"abc"`, `"999"`), `Atoi` devuelve `0` junto con un error que nunca miramos, así que `playerChoice` termina siendo silenciosamente `0` (Piedra). Sintácticamente es válido Go, pero quedó como un ejemplo de **validación de entrada ausente**: lo correcto sería comprobar el error y devolver `http.StatusBadRequest` si `c` no es válido (ver [9.3](#93-lo-que-anotamos-para-hacer)).
+> 📘 **Concepto de Go: ignorar un valor de retorno con `_`.** `strconv.Atoi` devuelve `(int, error)`. Acá descartamos el error con `_` — es decir, decidimos "sabemos que esto puede fallar, y elegimos no comprobarlo". Si `r.URL.Query().Get("c")` viene vacío o no es un número (`""`, `"abc"`, `"999"`), `Atoi` devuelve `0` junto con un error que nunca miramos, así que `playerChoice` termina siendo silenciosamente `0` (Piedra). Sintácticamente es válido Go, pero queda como un ejemplo de **validación de entrada ausente**: lo correcto sería comprobar el error y devolver `http.StatusBadRequest` si `c` no es válido (ver [9.3](#93-lo-que-anotamos-para-hacer)).
 
 > 📘 **Concepto de Go: `encoding/json` y reflection.** `json.MarshalIndent(result, "", "    ")` toma el struct `Round` y usa *reflection* (inspección de tipos en tiempo de ejecución, vía el paquete `reflect` por debajo) para recorrer sus campos exportados, leer sus struct tags `json:"..."`, y producir `[]byte` con el JSON resultante, indentado con 4 espacios. El patrón se repite: `(out, err) := ...` y luego `if err != nil`.
 
-> 📘 **Concepto de Go: el orden importa — headers antes que el body.** `w.Header().Set("Content-Type", "application/json")` **tiene que** ejecutarse antes de la primera llamada a `w.Write(...)`. En HTTP, los headers van antes que el body; `net/http` en Go modela esto de forma implícita: la primera vez que se llama `w.Write`, si todavía no se llamó `w.WriteHeader` explícitamente, Go dispara automáticamente `WriteHeader(http.StatusOK)` **con los headers que se hayan seteado hasta ese momento**, y después de eso ya no se pueden agregar ni cambiar headers. Si se invierte el orden (se escribe primero y se setea el header después), el header simplemente se ignora sin ningún error visible — otra trampa silenciosa típica de `net/http` que tuvimos presente al escribir esto.
+> 📘 **Concepto de Go: el orden importa — headers antes que el body.** `w.Header().Set("Content-Type", "application/json")` **tiene que** ejecutarse antes de la primera llamada a `w.Write(...)`. En HTTP, los headers van antes que el body; `net/http` en Go modela esto de forma implícita: la primera vez que se llama `w.Write`, si todavía no se llamó `w.WriteHeader` explícitamente, Go dispara automáticamente `WriteHeader(http.StatusOK)` **con los headers que se hayan seteado hasta ese momento**, y después de eso ya no se pueden agregar ni cambiar headers. Si se invierte el orden (se escribe primero y se setea el header después), el header simplemente se ignora sin ningún error visible — otra trampa silenciosa típica de `net/http` que tenemos presente al escribir esto.
 
-Después necesitábamos páginas de error, así que las cargamos todas de una vez al arrancar el paquete:
+Después necesitamos páginas de error, así que las cargamos todas de una vez al arrancar el paquete:
 
 ```go
 // Manejo de páginas de error
@@ -547,7 +689,7 @@ func renderTemplate(w http.ResponseWriter, name string, data any) {
 
 > 📘 **Concepto de Go: `any` (alias de `interface{}`).** El parámetro `data any` acepta **cualquier tipo** — `nil` (para `Home`, `About`), o un `Player` (para `Game`). `any` es el alias introducido en Go 1.18 para `interface{}`, la interfaz vacía (sin métodos), que cualquier tipo satisface automáticamente. Es la forma que tiene Go de decir "no importa el tipo concreto, pasalo tal cual" — el costo es que se pierde chequeo de tipos en tiempo de compilación dentro de la plantilla; si `game.html` espera `.Name` y le llega `nil`, el error aparece recién al ejecutar la plantilla, no al compilar.
 
-> ⚠️ **Nota de la bitácora — costo de rendimiento a tener en cuenta:** `renderTemplate` llama a `template.ParseFiles` **en cada request**, releyendo y re-parseando los archivos `.html` desde disco cada vez que alguien visita cualquier página. Para un proyecto de aprendizaje con 4-5 páginas no se nota, pero lo dejamos anotado como antipatrón para producción: lo idiomático sería parsear todas las plantillas **una sola vez al arrancar** (como de hecho ya hicimos para `errorTemplates`, con `var ... = template.Must(...)` a nivel de paquete) y reutilizar ese `*template.Template` en cada request. La ventaja real de parsear en cada petición es que en desarrollo se puede editar un `.html` y ver el cambio sin reiniciar el proceso — un trade-off consciente entre velocidad de iteración y rendimiento, ver [8.2](#82-lo-que-nos-falta-aplicar).
+> ⚠️ **Nota de la bitácora — costo de rendimiento a tener en cuenta:** `renderTemplate` llama a `template.ParseFiles` **en cada request**, releyendo y re-parseando los archivos `.html` desde disco cada vez que alguien visita cualquier página. Para un proyecto de aprendizaje con 4-5 páginas no se nota, pero lo dejamos anotado como antipatrón para producción: lo idiomático sería parsear todas las plantillas **una sola vez al arrancar** (como de hecho ya hacemos para `errorTemplates`, con `var ... = template.Must(...)` a nivel de paquete) y reutilizar ese `*template.Template` en cada request. La ventaja real de parsear en cada petición es que en desarrollo se puede editar un `.html` y ver el cambio sin reiniciar el proceso — un trade-off consciente entre velocidad de iteración y rendimiento, ver [8.2](#82-lo-que-nos-falta-aplicar).
 
 Para cerrar esta parte, escribimos la función que reinicia el estado entre partidas:
 
@@ -564,11 +706,11 @@ func restartValue() {
 
 #### El problema de concurrencia que descubrimos después
 
-Una vez que teníamos todo el servidor funcionando, nos sentamos a pensar qué pasaría con dos usuarios jugando al mismo tiempo — y ahí conectamos varios conceptos que veníamos anotando por separado.
+Una vez que tenemos todo el servidor funcionando, nos sentamos a pensar qué pasaría con dos usuarios jugando al mismo tiempo — y ahí conectamos varios conceptos que venimos anotando por separado.
 
 > 📘 **Concepto de Go: el modelo de concurrencia de `net/http`.** Cuando se llama a `http.Server.ListenAndServe()` (lo vas a ver en [5.7](#57-conectamos-todo-en-maingo)), el servidor lanza **una goroutine nueva por cada conexión entrante**. Una goroutine es un hilo de ejecución extremadamente liviano gestionado por el runtime de Go (no por el sistema operativo directamente) — se pueden tener decenas de miles corriendo "al mismo tiempo". Esto significa que si **dos usuarios distintos** entran a jugar en el mismo instante, sus dos peticiones a `Play` se ejecutan en **dos goroutines distintas, potencialmente en paralelo** (si hay más de un núcleo de CPU disponible).
 
-Volvimos a mirar `PlayRound`:
+Volvemos a mirar `PlayRound`:
 
 ```go
 } else if playerValue == (computerValue+1)%3 {
@@ -582,11 +724,125 @@ Peor aún: como `player.Name` también es una única variable global, si el usua
 
 > 📘 **Concepto de Go: la herramienta `-race`.** Go incluye un detector de condiciones de carrera integrado en el toolchain. Corriendo `go test ./... -race` (o `go run -race main.go`), el runtime instrumenta cada acceso a memoria compartida y avisa en tiempo de ejecución si detecta una lectura/escritura concurrente sin sincronización — es la forma más directa de comprobar este bug en vez de solo creerlo en abstracto.
 
-Anotamos que la solución idiomática en Go **no** es "prohibir las variables globales" per se, sino: (a) protegerlas con un `sync.Mutex` si de verdad necesitan ser compartidas, o — mejor en este caso — (b) dejar de compartir estado entre usuarios y darle a cada uno su propia porción de estado (por ejemplo, vía cookies de sesión). Lo dejamos pendiente y lo retomamos en [Entrada 9](#entrada-9-seguridad-lo-que-cuidamos-y-lo-que-falta) y en el [roadmap](#entrada-11-lo-que-anotamos-para-más-adelante-roadmap) — no lo resolvimos todavía, pero quedó identificado con claridad.
+Anotamos que la solución idiomática en Go **no** es "prohibir las variables globales" per se, sino: (a) protegerlas con un `sync.Mutex` si de verdad necesitan ser compartidas, o — mejor en este caso — (b) dejar de compartir estado entre usuarios y darle a cada uno su propia porción de estado (por ejemplo, vía cookies de sesión). Lo dejamos pendiente y lo retomamos en [Entrada 9](#entrada-9-seguridad-lo-que-cuidamos-y-lo-que-falta) y en el [roadmap](#entrada-11-lo-que-anotamos-para-más-adelante-roadmap) — no lo resolvemos todavía, pero queda identificado con claridad.
+
+**Así queda `handlers/handlers.go` completo:**
+
+```go
+package handlers
+
+import (
+	"encoding/json"
+	"html/template"
+	"log"
+	"net/http"
+	"rpsweb/rps"
+	"strconv"
+)
+
+// Structura para jugador
+type Player struct {
+	Name string
+}
+
+// Creando jugador
+var player Player
+
+// Controlador de inicio
+func Home(w http.ResponseWriter, r *http.Request) {
+	restartValue()
+	renderTemplate(w, "home.html", nil)
+}
+
+// Controlador de nuevo juego
+func NewGame(w http.ResponseWriter, r *http.Request) {
+	restartValue()
+	renderTemplate(w, "new-game.html", nil)
+}
+
+// Controlador de juego
+func Game(w http.ResponseWriter, r *http.Request) {
+
+	if r.Method == "POST" {
+		// Leer los datos del formulario
+		err := r.ParseForm()
+		if err != nil {
+			http.Error(w, "Error parsing form", http.StatusBadRequest)
+			return
+		}
+
+		player.Name = r.Form.Get("name")
+	}
+
+	// Redirecíon a otra ruta
+	if player.Name == "" {
+		http.Redirect(w, r, "/new", http.StatusFound)
+		return
+	}
+
+	renderTemplate(w, "game.html", player)
+}
+
+// Controlador de jugar
+func Play(w http.ResponseWriter, r *http.Request) {
+	playerChoice, _ := strconv.Atoi(r.URL.Query().Get("c"))
+	result := rps.PlayRound(playerChoice)
+
+	out, err := json.MarshalIndent(result, "", "    ")
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(out)
+}
+
+// Controlador de about
+func About(w http.ResponseWriter, r *http.Request) {
+	restartValue()
+	renderTemplate(w, "about.html", nil)
+}
+
+// Manejo de páginas de error
+var errorTemplates = template.Must(template.ParseGlob("templates/**/*.html"))
+
+func handlerError(w http.ResponseWriter, name string, status int) {
+	w.WriteHeader(status)
+	errorTemplates.ExecuteTemplate(w, name, nil)
+}
+
+func NotFoundHandler(w http.ResponseWriter, r *http.Request) {
+	// Devolver un error personalizado para páginas no encontradas
+	handlerError(w, "404", http.StatusNotFound)
+}
+
+// Renderizar plantillas HTML
+const baseDir = "templates/"
+
+func renderTemplate(w http.ResponseWriter, name string, data any) {
+	templates := template.Must(template.ParseFiles(baseDir+"base.html", baseDir+name))
+	// Encabezado
+	w.Header().Set("Content-Type", "text/html")
+
+	// Renderizar la plantilla en la respuesta
+	err := templates.ExecuteTemplate(w, "base", data)
+	if err != nil {
+		handlerError(w, "500", http.StatusInternalServerError)
+	}
+}
+
+// Reiniciar valores
+func restartValue() {
+	player.Name = ""
+	rps.ComputerScore = 0
+	rps.PlayerScore = 0
+}
+```
+
 
 ### 5.5 Diseñamos las plantillas
 
-Con el servidor devolviendo algo, pasamos a las vistas. `html/template` no es un lenguaje de programación completo: es deliberadamente limitado (sin efectos secundarios arbitrarios) para que sea seguro ejecutarlo sobre HTML con datos de usuario.
+Con el servidor devolviendo algo, pasamos a las vistas. Creamos la carpeta `templates/` (la del árbol de la [Entrada 4](#entrada-4-así-fue-creciendo-la-carpeta-del-proyecto), con `home.html`, `new-game.html`, `game.html`, `about.html` y la subcarpeta `errors/`). `html/template` no es un lenguaje de programación completo: es deliberadamente limitado (sin efectos secundarios arbitrarios) para que sea seguro ejecutarlo sobre HTML con datos de usuario.
 
 Primero armamos el layout compartido, **`templates/base.html`**:
 
@@ -631,15 +887,293 @@ Después escribimos cada página siguiendo el mismo patrón, empezando por **`te
 {{ end }}
 ```
 
-> `{{ .Name }}` accede al campo `Name` del dato que le llegó a esta ejecución de plantilla — en este caso, el `Player` que `Game` le pasó a `renderTemplate(w, "game.html", player)`. Si el campo no existiera o el dato fuera `nil`, `ExecuteTemplate` devolvería un `error` (que `renderTemplate` sí comprueba, mandando a la página 500).
+> `{{ .Name }}` accede al campo `Name` del dato que le llega a esta ejecución de plantilla — en este caso, el `Player` que `Game` le pasa a `renderTemplate(w, "game.html", player)`. Si el campo no existiera o el dato fuera `nil`, `ExecuteTemplate` devolvería un `error` (que `renderTemplate` sí comprueba, mandando a la página 500).
 
 > 📘 **Concepto de Go: auto-escaping en acción.** Si `player.Name` fuera, por ejemplo, `<script>alert(1)</script>` (un usuario malicioso escribiéndolo en el formulario de `/new`), `html/template` **no** insertaría esa etiqueta tal cual — la escaparía a `&lt;script&gt;alert(1)&lt;/script&gt;`, que el navegador muestra como texto plano en vez de ejecutarlo. Esto pasa automáticamente porque el paquete es `html/template`, no `text/template` — es la razón concreta por la que esa elección de import, que anotamos en [5.4](#54-a-continuación-levantamos-el-servidor-http), importa para la seguridad de la app.
 
-Las demás plantillas (`home.html`, `new-game.html`, `about.html`) las escribimos con el mismo patrón: `{{ define "title" }}` + `{{ define "content" }}`, sin nada nuevo conceptualmente. `templates/errors/404.html` y `500.html` fueron la excepción que decidimos aparte: **no** dependen de `base.html` — cada uno define su propio documento HTML completo (`{{ define "404" }}...</html>{{ end }}`), porque se ejecutan a través de `errorTemplates`/`handlerError`, no a través de `renderTemplate`.
+Las demás plantillas (`home.html`, `new-game.html`, `about.html`) las escribimos con el mismo patrón: `{{ define "title" }}` + `{{ define "content" }}`, sin nada nuevo conceptualmente. `templates/errors/404.html` y `500.html` son la excepción que decidimos aparte: **no** dependen de `base.html` — cada uno define su propio documento HTML completo (`{{ define "404" }}...</html>{{ end }}`), porque se ejecutan a través de `errorTemplates`/`handlerError`, no a través de `renderTemplate`.
+
+**Así queda `templates/base.html` completo:**
+
+```html
+{{ define "base" }}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ template "title" . }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+
+    <header>
+        <div class="container">
+            <div class="row">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="logo">
+                        <a href="/">RPS</a>
+                    </div>
+                    <nav>
+                        <a href="/new">Nuevo</a>
+                        <a href="/about">About</a>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    {{block "content" .}}
+
+    {{end}}
+
+    <footer class="bg-light text-center py-4">
+        <p class="mb-0">Creado por ROELCODE &copy; 2023</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
+{{ end }}
+```
+
+
+**Así queda `templates/game.html` completo:**
+
+```html
+{{ define "title" }} RPS web - Jugar {{ end }}
+
+{{ define "content" }}
+
+<section>
+    <div class="container">
+        <div class="row">
+            <div class="col py-5 text-center">
+                <h2>{{ .Name }}</h2>
+                <p class="fw-bold" id="player_score">0</p>
+                <div class="d-grid gap-2 card p-3">
+                    <button class="btn btn-outline-success" onclick="choose(0);">
+                        <img src="/static/img/hand_rock.png" alt="hand_rock" width="50" class="img-fluid">
+                        <span class="fw-bold">Piedra</span>
+                    </button>
+                    <button class="btn btn-outline-success" onclick="choose(1);">
+                        <img src="/static/img/hand_paper.png" alt="hand_rock" width="50" class="img-fluid">
+                        <span class="fw-bold">Papel</span>
+                    </button>
+                    <button class="btn btn-outline-success" onclick="choose(2);">
+                        <img src="/static/img/hand_scissors.png" alt="hand_rock" width="50" class="img-fluid">
+                        <span class="fw-bold">Tijera</span>
+                    </button>
+                </div>
+            </div>
+            <div class="col py-5 text-center">
+                <h2>Computadora</h2>
+                <p class="fw-bold" id="computer_score">0</p>
+                <div class="card p-3">
+                    <div class="d-flex justify-content-center">
+                        <img src="/static/img/reload_icon.png" id="img_computer" alt="reload_icon" width="200" class="img-fluid">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section>
+    <div class="container">
+        <div class="row">
+            <h2>Resultados</h2>
+            <ul class="list-group list-group-flush"> 
+                <li class="list-group-item" id="player_choice">&nbsp;</li>
+                <li class="list-group-item" id="computer_choice">&nbsp;</li>
+                <li class="list-group-item text-danger" id="round_result">&nbsp;</li>
+                <li class="list-group-item text-success" id="round_message">&nbsp;</li>
+            </ul>
+        </div>
+        <div class="row text-center">
+            <div class="col py-3">
+                <a href="/new" class="btn btn-success btn-lg">Nuevo juego</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+{{ end }}
+```
+
+
+**Así queda `templates/home.html` completo:**
+
+```html
+{{ define "title" }} RPS web - Inicio {{ end }}
+
+{{ define "content" }}
+
+<section class="container py-5">
+    <h1 class="display-4 fw-bold py-3 text-center">Bienvenido a Piedra, Papel o Tijera</h1>
+    <div class="row">
+        <div class="col-md-4">
+            <img src="/static/img/rock_icon.png" alt="rock_icon" class="img-fluid">
+        </div>
+        <div class="col-md-4">
+            <img src="/static/img/paper_icon.png" alt="rock_icon" class="img-fluid">
+        </div>
+        <div class="col-md-4">
+            <img src="/static/img/scissors_icon.png" alt="rock_icon" class="img-fluid">
+        </div>
+    </div>
+    <p class="lead text-center fs-2 py-4">Juega contra la computadora</p>
+    <p class="text-center">
+        <a href="/new" class="btn btn-success btn-lg">Nuevo juego</a>
+    </p>
+</section>
+
+<section class="container py-5">
+    <h2 class="mb-4">¿Cómo se juega?</h2>
+    <ol >
+    <ol class="list-group list-group-numbered">
+        <li class="list-group-item">Crear un juego nuevo.</li>
+        <li class="list-group-item">Ingrese su nombre.</li>
+        <li class="list-group-item">Empiece a jugar.</li>
+    </ol>
+</section>
+
+{{ end }}
+```
+
+
+**Así queda `templates/new-game.html` completo:**
+
+```html
+{{ define "title" }} RPS web - Nuevo juego {{ end }}
+
+{{ define "content" }}
+
+<section>
+    <div class="container">
+        <div class="row">
+            <h2 class="text-center py-4">Ingrese su nombre</h2>
+
+            <form action="/game" method="post">
+                <div class="mb-3">
+                    <input type="text" required placeholder="Ingrese su nombre" name="name" id="name" class="form-control">
+                </div>
+                <div class="d-grid gap-2 py-4">
+                    <button type="submit" class="btn btn-success btn-lg">Empezar a juagar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+{{ end }}
+```
+
+
+**Así queda `templates/about.html` completo:**
+
+```html
+{{ define "title" }} RPS web - About {{ end }}
+
+{{ define "content" }}
+
+<section>
+    <div class="container">
+        <div class="row">
+            <div class="col py-5">
+                <h2 class="py-2">Acerca de Alex Roel</h2>
+                <p>Soy un apasionado desarrollador web con experiencia en la creación de sitios web interactivos y
+                    emocionantes juegos en línea.</p>
+                <p>¡Bienvenido a mi página web del juego de Piedra, Papel o Tijera! He creado este juego para brindarte
+                    una experiencia divertida y desafiante.</p>
+                <p>Como desarrollador web, me enfoco en combinar diseño atractivo con funcionalidad sólida, y me encanta
+                    explorar nuevas tecnologías para mejorar la experiencia de usuario.</p>
+                <p>Si tienes alguna pregunta o sugerencia sobre el juego o cualquier otro proyecto web, no dudes en
+                    contactarme a través de los siguientes enlaces:</p>
+
+                <ul class="py-3">
+                    <li><a href="https://www.facebook.com/alexroelcode" target="_blank">Facebook</a></li>
+                    <li><a href="https://www.youtube.com/channel/UCEFS_rvehmW2k14Ci_XzTcQ" target="_blank">YouTube</a></li>
+                    <li><a href="https://github.com/alexroel" target="_blank">GitHub</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</section>
+
+{{ end }}
+```
+
+
+**Así queda `templates/errors/404.html` completo:**
+
+```html
+{{ define "404" }}
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Error 404 - Página no encontrada</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 text-center mt-5">
+                <h1 class="display-4">Error 404</h1>
+                <p class="lead">Lo sentimos, la página que estás buscando no pudo ser encontrada.</p>
+                <a href="/" class="btn btn-primary">Ir a la página de inicio</a>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>
+{{ end }}
+```
+
+
+**Así queda `templates/errors/500.html` completo:**
+
+```html
+{{ define "500" }}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Error 500 - Error del servidor</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 text-center mt-5">
+                <h1 class="display-4">Error 500</h1>
+                <p class="lead">Lo sentimos, ha ocurrido un error en el servidor.</p>
+                <a href="/" class="btn btn-primary">Ir a la página de inicio</a>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>
+
+{{ end }}
+```
+
 
 ### 5.6 Construimos el cliente
 
-Con las vistas listas, faltaba la otra mitad del flujo de "jugar una ronda": el JavaScript que llama a `/play` sin recargar la página.
+Con las vistas listas, falta la otra mitad del flujo de "jugar una ronda". La agregamos en `static/js/main.js` (junto a `static/css/styles.css` y `static/img/`, las tres carpetas que ves bajo `static/` en la [Entrada 4](#entrada-4-así-fue-creciendo-la-carpeta-del-proyecto)): el JavaScript que llama a `/play` sin recargar la página.
 
 ```js
 let imgArray = [
@@ -651,9 +1185,18 @@ function choose(x) {
     fetch("/play?c=" + x)
     .then(response => response.json())
     .then(data => {
-        ...
+
+        if (x == 0) {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió PIEDRA.";
+        }else if (x == 1) {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió PAPEL.";
+        } else {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió TIJERA.";
+        }
+
         document.getElementById("player_score").innerHTML = data.player_score;
         document.getElementById("computer_score").innerHTML = data.computer_score;
+
         document.getElementById("computer_choice").innerHTML = data.computer_choice;
         document.getElementById("round_result").innerHTML = data.round_result;
         document.getElementById("round_message").innerHTML = data.message;
@@ -664,13 +1207,76 @@ function choose(x) {
 }
 ```
 
-Le pusimos a cada botón de `game.html` un `onclick="choose(0)"` / `choose(1)` / `choose(2)`. `choose(x)` hace un `fetch` **GET** a `/play?c=x` (el handler `Play` de [5.4](#54-a-continuación-levantamos-el-servidor-http)), interpreta la respuesta como JSON, y actualiza el DOM a mano por `id` — sin ningún framework de frontend. Dejamos anotada la correspondencia exacta entre las claves que se leen acá (`data.player_score`, `data.computer_choice`, `data.computer_choice_int`...) y los struct tags `json:"..."` que definimos en `rps.Round`: si se cambia un tag en Go sin actualizar este archivo, el juego se rompe silenciosamente (`data.algo` sería `undefined` en JS, sin ningún error visible).
+Le ponemos a cada botón de `game.html` un `onclick="choose(0)"` / `choose(1)` / `choose(2)`. `choose(x)` hace un `fetch` **GET** a `/play?c=x` (el handler `Play` de [5.4](#54-a-continuación-levantamos-el-servidor-http)), interpreta la respuesta como JSON, y actualiza el DOM a mano por `id` — sin ningún framework de frontend. Dejamos anotada la correspondencia exacta entre las claves que se leen acá (`data.player_score`, `data.computer_choice`, `data.computer_choice_int`...) y los struct tags `json:"..."` que definimos en `rps.Round`: si se cambia un tag en Go sin actualizar este archivo, el juego se rompe silenciosamente (`data.algo` sería `undefined` en JS, sin ningún error visible).
 
 `static/css/styles.css` lo dejamos como un puñado de reglas para el header/nav; el resto del estilo viene de Bootstrap 5 vía CDN, cargado en `base.html`.
 
+**Así queda `static/js/main.js` completo:**
+
+```js
+let imgArray = [
+    "/static/img/hand_rock.png",
+    "/static/img/hand_paper.png",
+    "/static/img/hand_scissors.png"
+];
+function choose(x) {
+    fetch("/play?c=" + x)
+    .then(response => response.json())
+    .then(data => {
+
+        if (x == 0) {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió PIEDRA.";
+        }else if (x == 1) {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió PAPEL.";
+        } else {
+            document.getElementById("player_choice").innerHTML = "El jugador eligió TIJERA.";
+        }
+
+        document.getElementById("player_score").innerHTML = data.player_score;
+        document.getElementById("computer_score").innerHTML = data.computer_score;
+
+        document.getElementById("computer_choice").innerHTML = data.computer_choice;
+        document.getElementById("round_result").innerHTML = data.round_result;
+        document.getElementById("round_message").innerHTML = data.message;
+
+        var imgElement = document.getElementById("img_computer");
+        imgElement.src = imgArray[data.computer_choice_int];
+    })
+}
+```
+
+
+**Así queda `static/css/styles.css` completo:**
+
+```css
+header {
+    padding:  20px 0;
+    background-color: #ABEBC6;
+}
+
+header .logo a {
+    text-decoration: none;
+    color: #186A3B;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+header nav a {
+    text-decoration: none;
+    font-weight: bold;
+    color: #186A3B;
+    margin-left: 10px;
+}
+
+header nav a:hover{
+    color: #1D8348;
+}
+```
+
+
 ### 5.7 Conectamos todo en `main.go`
 
-Con el dominio, el servidor, las vistas y el cliente ya escritos por separado, faltaba una sola pieza: el punto de entrada que los conecta a todos.
+Con el dominio (`rps/`), el servidor (`handlers/`), las vistas (`templates/`) y el cliente (`static/`) ya escritos por separado, falta una sola pieza: `main.go`, en la raíz del proyecto, con `package main`, que es el punto de entrada que los conecta a todos.
 
 ```go
 package main
@@ -722,7 +1328,7 @@ func main() {
 
 ### 5.8 Configuramos la recarga en caliente
 
-Con la aplicación ya funcionando de punta a punta, lo último que agregamos para hacer más cómodo el día a día fue recarga automática:
+Con la aplicación ya funcionando de punta a punta, lo último que agregamos para hacer más cómodo el día a día es `.air.toml`, otro archivo en la raíz del proyecto (junto a `main.go` y `go.mod`), con la configuración de recarga automática:
 
 ```toml
 [build]
@@ -734,12 +1340,64 @@ Con la aplicación ya funcionando de punta a punta, lo último que agregamos par
 
 Esto no es Go, es configuración de [air](https://github.com/cosmtrek/air), una herramienta externa que vigila cambios en archivos `.go`/`.html` y recompila + reinicia el binario automáticamente. Notamos que **no** hace falta vigilar `static/js/main.js` para que los cambios ahí se reflejen: como esos archivos se sirven directamente desde disco vía `http.FileServer` (nunca se compilan al binario), un simple refresco del navegador ya los recoge — a diferencia de los `.go`, que sí necesitan recompilar el binario.
 
+El recorte de arriba muestra solo las claves que más nos importan; `air init` genera bastantes más, casi todas con su valor por defecto.
+
+**Así queda `.air.toml` completo:**
+
+```toml
+root = "."
+testdata_dir = "testdata"
+tmp_dir = "tmp"
+
+[build]
+  args_bin = []
+  bin = "./tmp/main"
+  cmd = "go build -o ./tmp/main ."
+  delay = 0
+  exclude_dir = ["assets", "tmp", "vendor", "testdata"]
+  exclude_file = []
+  exclude_regex = ["_test.go"]
+  exclude_unchanged = false
+  follow_symlink = false
+  full_bin = ""
+  include_dir = []
+  include_ext = ["go", "tpl", "tmpl", "html"]
+  include_file = []
+  kill_delay = "0s"
+  log = "build-errors.log"
+  poll = false
+  poll_interval = 0
+  rerun = false
+  rerun_delay = 500
+  send_interrupt = false
+  stop_on_error = false
+
+[color]
+  app = ""
+  build = "yellow"
+  main = "magenta"
+  runner = "green"
+  watcher = "cyan"
+
+[log]
+  main_only = false
+  time = false
+
+[misc]
+  clean_on_exit = false
+
+[screen]
+  clear_on_rebuild = false
+  keep_scroll = true
+```
+
+
 ### 5.9 Y, mucho después, migramos a Go 1.26.4
 
-El proyecto quedó terminado y funcionando sobre Go 1.20 durante un buen tiempo. Cuando volvimos a retomarlo, decidimos ponerlo al día con la última versión de Go disponible en el entorno, así que documentamos acá el procedimiento tal cual lo seguimos:
+El proyecto queda terminado y funcionando sobre Go 1.20 durante un buen tiempo. Cuando volvemos a retomarlo, decidimos ponerlo al día con la última versión de Go disponible en el entorno, así que documentamos acá el procedimiento tal cual lo seguimos:
 
-1. **Confirmamos qué versión de Go teníamos instalada** con `go version`, que reportó `go1.26.4 linux/amd64` — ya estaba disponible en el entorno, así que no hubo que instalar ni descargar ningún toolchain nuevo.
-2. **Revisamos el código en busca de APIs deprecadas o eliminadas** entre Go 1.20 y 1.26 que pudieran afectarnos. Al ser un proyecto chico que solo usa `net/http`, `html/template`, `encoding/json`, `math/rand`, `strconv` y `log` (todos paquetes estables de la stdlib) más `gorilla/mux`, no encontramos nada que romper.
+1. **Confirmamos qué versión de Go tenemos instalada** con `go version`, que reporta `go1.26.4 linux/amd64` — ya está disponible en el entorno, así que no hace falta instalar ni descargar ningún toolchain nuevo.
+2. **Revisamos el código en busca de APIs deprecadas o eliminadas** entre Go 1.20 y 1.26 que puedan afectarnos. Al ser un proyecto chico que solo usa `net/http`, `html/template`, `encoding/json`, `math/rand`, `strconv` y `log` (todos paquetes estables de la stdlib) más `gorilla/mux`, no encontramos nada que romper.
 3. **Actualizamos la directiva `go` de `go.mod`**, de `go 1.20` a `go 1.26.4`:
 
    ```diff
@@ -748,7 +1406,7 @@ El proyecto quedó terminado y funcionando sobre Go 1.20 durante un buen tiempo.
    ```
 
    Elegimos declarar la versión completa (`1.26.4`, no solo `1.26`) porque desde Go 1.21 esa directiva también participa en la selección automática de toolchain (ver el concepto en [5.1](#51-primero-arrancamos-el-módulo)) — declararla con precisión evita ambigüedad sobre qué build exacta esperamos.
-4. **Verificamos que todo siguiera compilando y pasando las pruebas** con la secuencia habitual:
+4. **Verificamos que todo siga compilando y pasando las pruebas** con la secuencia habitual:
 
    ```bash
    go build -o ./tmp/main .
@@ -756,12 +1414,12 @@ El proyecto quedó terminado y funcionando sobre Go 1.20 durante un buen tiempo.
    go test ./...
    ```
 
-   Los tres comandos terminaron sin errores — incluido el mismo `go test ./rps -v` que ya conocíamos de [5.3](#53-después-le-pusimos-una-prueba-a-medias), con el mismo resultado de siempre (recordá que ese test nunca falla, así que un `PASS` acá no es una garantía fuerte, solo confirma que nada explotó).
-5. **No tocamos ningún otro archivo**: `go.sum` no cambió porque la única dependencia (`gorilla/mux v1.8.0`) no se tocó, y ningún import de la stdlib usado en este proyecto cambió de forma incompatible entre 1.20 y 1.26.
+   Los tres comandos terminan sin errores — incluido el mismo `go test ./rps -v` que ya conocemos de [5.3](#53-después-le-pusimos-una-prueba-a-medias), con el mismo resultado de siempre (recordá que ese test nunca falla, así que un `PASS` acá no es una garantía fuerte, solo confirma que nada explota).
+5. **No tocamos ningún otro archivo**: `go.sum` no cambia porque la única dependencia (`gorilla/mux v1.8.0`) no se toca, y ningún import de la stdlib usado en este proyecto cambia de forma incompatible entre 1.20 y 1.26.
 
-> 📘 **Concepto de Go: qué es (y qué no es) una migración de versión de lenguaje.** Subir el número de la directiva `go` en `go.mod` no "actualiza" el código — solo declara qué nivel de compatibilidad del lenguaje y la stdlib asume el módulo, y qué toolchain mínimo hace falta para compilarlo. El trabajo real de una migración es verificar que ningún comportamiento en el que confiaba el código haya cambiado entre versiones (deprecaciones, cambios de default, nuevas reglas del compilador) — acá ese trabajo fue simple porque el proyecto es pequeño y solo usa APIs muy estables, pero en proyectos más grandes conviene revisar las [release notes](https://go.dev/doc/devel/release) de cada versión intermedia, no solo la de destino.
+> 📘 **Concepto de Go: qué es (y qué no es) una migración de versión de lenguaje.** Subir el número de la directiva `go` en `go.mod` no "actualiza" el código — solo declara qué nivel de compatibilidad del lenguaje y la stdlib asume el módulo, y qué toolchain mínimo hace falta para compilarlo. El trabajo real de una migración es verificar que ningún comportamiento en el que confiaba el código haya cambiado entre versiones (deprecaciones, cambios de default, nuevas reglas del compilador) — acá ese trabajo es simple porque el proyecto es pequeño y solo usa APIs muy estables, pero en proyectos más grandes conviene revisar las [release notes](https://go.dev/doc/devel/release) de cada versión intermedia, no solo la de destino.
 
-Con esto, la bitácora de construcción quedó cerrada por ahora — lo que sigue son secciones de balance: qué patrones aplicamos, qué buenas prácticas nos faltan, qué riesgos de seguridad quedaron abiertos, y qué anotamos para retomar más adelante.
+Con esto, la bitácora de construcción queda cerrada por ahora — lo que sigue son secciones de balance: qué patrones aplicamos, qué buenas prácticas nos faltan, qué riesgos de seguridad quedan abiertos, y qué anotamos para retomar más adelante.
 
 ## Entrada 6. Cómo levantar el proyecto hoy
 
@@ -783,7 +1441,7 @@ Abrí `http://localhost:8080`.
 
 ## Entrada 7. Los patrones que aplicamos (y los que dejamos pendientes)
 
-### 7.1 Los que ya quedaron aplicados
+### 7.1 Los que ya quedan aplicados
 
 | Patrón | Dónde | Descripción |
 |---|---|---|
@@ -820,13 +1478,13 @@ Abrí `http://localhost:8080`.
 
 ## Entrada 9. Seguridad: lo que cuidamos y lo que falta
 
-### 9.1 Medidas que ya quedaron presentes
+### 9.1 Medidas que ya quedan presentes
 
 - Auto-escapado de HTML (`html/template`), ver [5.4](#54-a-continuación-levantamos-el-servidor-http)/[5.5](#55-diseñamos-las-plantillas).
 - SRI en dependencias de CDN.
 - Páginas de error genéricas (no exponen trazas internas).
 
-### 9.2 Riesgos que quedaron abiertos
+### 9.2 Riesgos que quedan abiertos
 
 | Riesgo | Detalle | Impacto |
 |---|---|---|
@@ -862,7 +1520,7 @@ go test ./... -cover
 
 ### 10.2 Las limitaciones que dejamos anotadas
 
-Como quedó registrado en [5.3](#53-después-le-pusimos-una-prueba-a-medias), `rps_test.go` nunca falla, porque no compara nada — solo imprime. Tampoco existen todavía tests para `handlers/` ni tests end-to-end.
+Como queda registrado en [5.3](#53-después-le-pusimos-una-prueba-a-medias), `rps_test.go` nunca falla, porque no compara nada — solo imprime. Tampoco existen todavía tests para `handlers/` ni tests end-to-end.
 
 ### 10.3 Cómo se vería un test real (para comparar)
 
