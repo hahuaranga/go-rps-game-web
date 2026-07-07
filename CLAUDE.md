@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A Rock-Paper-Scissors game as a Go web application (module `rpsweb`, Go 1.20), using `gorilla/mux` for routing and Go's `html/template` for server-rendered pages. Game state is kept server-side in package-level variables (no database, no sessions/cookies).
+A Rock-Paper-Scissors game as a Go web application (module `rpsweb`, Go 1.26.4), using `gorilla/mux` for routing and Go's `html/template` for server-rendered pages. Game state is kept server-side in package-level variables (no database, no sessions/cookies).
 
 ## Common commands
 
@@ -47,3 +47,5 @@ Request flow: `main.go` registers routes on a `mux.Router` and dispatches to han
 
 - All user-facing strings, comments, and template text are in Spanish; keep new code consistent with that.
 - `tmp/` contains air's build output/log and is not meaningful source.
+- `rps/rps_test.go`'s `TestPlayRound` only prints results via `fmt.Printf`; it never calls `t.Errorf`/`t.Fatalf`, so it cannot fail — passing `go test` does not mean the game logic is correct.
+- `docs/GUIA_DESARROLLO.md` (Spanish) is a line-by-line teaching walkthrough of this codebase; it also documents known issues (e.g. the global-state concurrency risk in `rps/rps.go` and `handlers/handlers.go`) in more depth than this file.
